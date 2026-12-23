@@ -1,0 +1,6 @@
+{
+  "name": "Folio Ledger",
+  "description": "Personal finance ledger with AI receipt OCR scanning, IOU debt tracking, budget forecasting, and live stock & crypto portfolio tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

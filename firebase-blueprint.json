@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "User financial settings, income baseline, and theme preference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "currency": { "type": "string", "description": "ISO currency code (e.g., USD)." },
+        "monthlyIncome": { "type": "number", "description": "Expected monthly net income." },
+        "fixedMonthlyBills": { "type": "number", "description": "Recurring fixed monthly bills." },
+        "savingsGoal": { "type": "number", "description": "Target monthly or total savings goal." },
+        "darkTheme": { "type": "boolean", "description": "Whether obsidian dark theme is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "currency", "monthlyIncome", "fixedMonthlyBills", "savingsGoal", "darkTheme", "createdAt", "updatedAt"]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "An income or expense ledger entry, optionally extracted via receipt OCR.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "merchant": { "type": "string", "description": "Merchant or income source name." },
+        "amount": { "type": "number", "description": "Positive transaction amount." },
+        "entryType": { "type": "string", "enum": ["EXPENSE", "INCOME"], "description": "Transaction direction." },
+        "category": { "type": "string", "description": "Transaction category name." },
+        "dateEpochMs": { "type": "integer", "description": "Transaction date in epoch milliseconds." },
+        "source": { "type": "string", "enum": ["MANUAL", "RECEIPT_OCR"], "description": "Entry origin." },
+        "note": { "type": "string", "description": "Optional note." },
+        "taxAmount": { "type": "number", "description": "Optional tax extracted from receipt." },
+        "lineItems": { "type": "array", "description": "Optional receipt line item summaries (max 30 strings)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "merchant", "amount", "entryType", "category", "dateEpochMs", "source", "createdAt", "updatedAt"]
+    },
+    "DebtRecord": {
+      "title": "DebtRecord",
+      "description": "IOU record tracking money owed to the user or owed by the user to someone else.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "personName": { "type": "string", "description": "Counterparty name." },
+        "direction": { "type": "string", "enum": ["OWED_TO_ME", "I_OWE"], "description": "IOU direction." },
+        "totalAmount": { "type": "number", "description": "Original debt amount." },
+        "paidAmount": { "type": "number", "description": "Repaid amount so far." },
+        "status": { "type": "string", "enum": ["OPEN", "SETTLED"], "description": "Debt status." },
+        "note": { "type": "string", "description": "Optional reason or note." },
+        "dueDateEpochMs": { "type": "integer", "description": "Optional due date in epoch milliseconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "personName", "direction", "totalAmount", "paidAmount", "status", "createdAt", "updatedAt"]
+    },
+    "CategoryBudget": {
+      "title": "CategoryBudget",
+      "description": "Monthly spending cap for a specific ledger category.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "category": { "type": "string", "description": "Expense category name." },
+        "monthlyLimit": { "type": "number", "description": "Monthly spending cap." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "category", "monthlyLimit", "createdAt", "updatedAt"]
+    },
+    "PortfolioHolding": {
+      "title": "PortfolioHolding",
+      "description": "Read-only tracked stock, ETF, or cryptocurrency position.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "symbol": { "type": "string", "description": "Uppercase ticker symbol (e.g., AAPL, BTC)." },
+        "name": { "type": "string", "description": "Asset display name." },
+        "assetType": { "type": "string", "enum": ["STOCK", "ETF", "CRYPTO"], "description": "Asset class." },
+        "quantity": { "type": "number", "description": "Units or shares held." },
+        "avgCost": { "type": "number", "description": "Average purchase price per unit." },
+        "coinGeckoId": { "type": "string", "description": "Optional CoinGecko asset ID for live crypto quotes." },
+        "lastPrice": { "type": "number", "description": "Optional last fetched market price." },
+        "lastChangePct": { "type": "number", "description": "Optional last fetched 24h percentage change." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "symbol", "name", "assetType", "quantity", "avgCost", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "UserPreferences" },
+      "description": "Per-user preferences and forecasting baselines."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "LedgerTransaction" },
+      "description": "Per-user personal finance ledger entries and OCR-scanned receipts."
+    },
+    "/users/{userId}/debts/{debtId}": {
+      "schema": { "$ref": "DebtRecord" },
+      "description": "Per-user IOU debts for people you owe and people who owe you."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "CategoryBudget" },
+      "description": "Per-user monthly spending budgets by category."
+    },
+    "/users/{userId}/holdings/{holdingId}": {
+      "schema": { "$ref": "PortfolioHolding" },
+      "description": "Per-user tracked stock, ETF, and crypto investment holdings."
+    }
+  }
+}

@@ -1,0 +1,197 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidNumber(value, minVal, maxVal) {
+      return (value is int || value is float) && value >= minVal && value <= maxVal;
+    }
+
+    // 1. User Preferences & Forecasting Baselines
+    function isValidUserPreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 8 &&
+        isValidNumber(data.monthlyIncome, 0, 10000000) &&
+        isValidNumber(data.fixedMonthlyBills, 0, 10000000) &&
+        isValidNumber(data.savingsGoal, 0, 100000000) &&
+        data.darkTheme is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 2. Ledger Transaction (Manual or Receipt OCR)
+    function isValidLedgerTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120 &&
+        isValidNumber(data.amount, 0.01, 10000000) &&
+        data.entryType in ['EXPENSE', 'INCOME'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.dateEpochMs is int && data.dateEpochMs >= 0 && data.dateEpochMs <= 4102444800000 &&
+        data.source in ['MANUAL', 'RECEIPT_OCR'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+        (!('taxAmount' in data) || isValidNumber(data.taxAmount, 0, 1000000)) &&
+        (!('lineItems' in data) || (data.lineItems is list && data.lineItems.size() <= 30 && (data.lineItems.size() == 0 || (data.lineItems[0] is string && data.lineItems[0].size() <= 120)))) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 3. Debt / IOU Record
+    function isValidDebtRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 100 &&
+        data.direction in ['OWED_TO_ME', 'I_OWE'] &&
+        isValidNumber(data.totalAmount, 0.01, 10000000) &&
+        isValidNumber(data.paidAmount, 0, data.totalAmount) &&
+        data.status in ['OPEN', 'SETTLED'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+        (!('dueDateEpochMs' in data) || (data.dueDateEpochMs is int && data.dueDateEpochMs >= 0 && data.dueDateEpochMs <= 4102444800000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 4. Category Budget
+    function isValidCategoryBudget(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        isValidNumber(data.monthlyLimit, 1, 10000000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 5. Portfolio Holding (Read-only stock/ETF/crypto tracker)
+    function isValidPortfolioHolding(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 20 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.assetType in ['STOCK', 'ETF', 'CRYPTO'] &&
+        isValidNumber(data.quantity, 0.00000001, 1000000000) &&
+        isValidNumber(data.avgCost, 0, 100000000) &&
+        (!('coinGeckoId' in data) || (data.coinGeckoId is string && data.coinGeckoId.size() <= 80)) &&
+        (!('lastPrice' in data) || isValidNumber(data.lastPrice, 0, 100000000)) &&
+        (!('lastChangePct' in data) || isValidNumber(data.lastChangePct, -100, 10000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(settingId) &&
+          incoming().keys().hasAll(['userId', 'currency', 'monthlyIncome', 'fixedMonthlyBills', 'savingsGoal', 'darkTheme', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'currency', 'monthlyIncome', 'fixedMonthlyBills', 'savingsGoal', 'darkTheme', 'createdAt', 'updatedAt']) &&
+          isValidUserPreferences(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(settingId) &&
+          isValidUserPreferences(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'monthlyIncome', 'fixedMonthlyBills', 'savingsGoal', 'darkTheme', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(transactionId) &&
+          incoming().keys().hasAll(['userId', 'merchant', 'amount', 'entryType', 'category', 'dateEpochMs', 'source', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'merchant', 'amount', 'entryType', 'category', 'dateEpochMs', 'source', 'note', 'taxAmount', 'lineItems', 'createdAt', 'updatedAt']) &&
+          isValidLedgerTransaction(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(transactionId) &&
+          isValidLedgerTransaction(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['merchant', 'amount', 'entryType', 'category', 'dateEpochMs', 'source', 'note', 'taxAmount', 'lineItems', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      match /debts/{debtId} {
+        allow get: if isOwner(userId) && isValidId(debtId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(debtId) &&
+          incoming().keys().hasAll(['userId', 'personName', 'direction', 'totalAmount', 'paidAmount', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'personName', 'direction', 'totalAmount', 'paidAmount', 'status', 'note', 'dueDateEpochMs', 'createdAt', 'updatedAt']) &&
+          isValidDebtRecord(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(debtId) &&
+          isValidDebtRecord(incoming(), userId) &&
+          existing().status == 'OPEN' &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['personName', 'direction', 'totalAmount', 'paidAmount', 'status', 'note', 'dueDateEpochMs', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(debtId);
+      }
+
+      match /budgets/{budgetId} {
+        allow get: if isOwner(userId) && isValidId(budgetId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(budgetId) &&
+          incoming().keys().hasAll(['userId', 'category', 'monthlyLimit', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'category', 'monthlyLimit', 'createdAt', 'updatedAt']) &&
+          isValidCategoryBudget(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(budgetId) &&
+          isValidCategoryBudget(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'monthlyLimit', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(budgetId);
+      }
+
+      match /holdings/{holdingId} {
+        allow get: if isOwner(userId) && isValidId(holdingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(holdingId) &&
+          incoming().keys().hasAll(['userId', 'symbol', 'name', 'assetType', 'quantity', 'avgCost', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'symbol', 'name', 'assetType', 'quantity', 'avgCost', 'coinGeckoId', 'lastPrice', 'lastChangePct', 'createdAt', 'updatedAt']) &&
+          isValidPortfolioHolding(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(holdingId) &&
+          isValidPortfolioHolding(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastPrice', 'lastChangePct', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['symbol', 'name', 'assetType', 'quantity', 'avgCost', 'coinGeckoId', 'lastPrice', 'lastChangePct', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(holdingId);
+      }
+    }
+  }
+}

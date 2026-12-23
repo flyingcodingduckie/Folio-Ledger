@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">Folio Ledger</string>
+    <string name="tagline">Personal ledger, receipt OCR, IOUs, budgets &amp; live portfolio</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_home">Overview</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="nav_debts">Debts</string>
+    <string name="nav_budget">Budget</string>
+    <string name="nav_portfolio">Portfolio</string>
+    <string name="scan_receipt">Scan Receipt</string>
+    <string name="add_entry">Add Entry</string>
+    <string name="add_debt">Add IOU</string>
+    <string name="add_budget">Set Budget</string>
+    <string name="add_holding">Track Asset</string>
+    <string name="sign_out">Sign out</string>
+    <string name="settings_title">Financial Profile</string>
+    <string name="camera_permission_rationale">Camera access is needed to capture receipts for OCR scanning. You can also pick a photo from your library without camera access.</string>
+    <string name="auth_disclaimer">Tracks personal entries, manual IOUs, and read-only public market quotes. No bank logins, wallets, or trading execution.</string>
+</resources>
